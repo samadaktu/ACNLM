@@ -1,0 +1,200 @@
+/*
+  DESIGN NOTE: This website must NOT have a generic, AI-generated looking layout.
+  No default hero + three-feature-cards template. No purple/blue gradient blobs.
+  No glassmorphism, no neon, no oversaturated colours, no emoji used as icons.
+  Every screen must follow the library design language defined in this file:
+  paper tones, ink typography, catalogue-card motifs and restrained colour.
+  If a component looks like a default UI-kit component, redesign it.
+*/
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --paper: #F4EFE6;
+    --paper-raised: #FBF8F2;
+    --paper-sunk: #EAE3D6;
+    --paper-highlight: #FFFDF9;
+
+    --ink: #1C1A17;
+    --ink-soft: #5B564D;
+    --ink-faint: #8C867A;
+    --rule: #D6CEBE;
+    --rule-subtle: #E4DCCF;
+
+    --accent: #7E2F23;
+    --accent-hover: #65241A;
+    --accent-faint: rgba(126, 47, 35, 0.08);
+
+    /* Semantic Muted Library Inks */
+    --status-moss: #3F6B4A;
+    --status-moss-bg: #EDF3EE;
+    --status-moss-border: #BCD0BF;
+
+    --status-slate: #4A5568;
+    --status-slate-bg: #EDF0F3;
+    --status-slate-border: #C5CBD2;
+
+    --status-ochre: #A9741A;
+    --status-ochre-bg: #FAF3E6;
+    --status-ochre-border: #E8D3A8;
+
+    --status-brick: #9A3B2E;
+    --status-brick-bg: #F8EDE9;
+    --status-brick-border: #E5BDB5;
+
+    --status-teal: #2F5F61;
+    --status-teal-bg: #EAF2F2;
+    --status-teal-border: #B2CDCF;
+
+    --status-plum: #6B4E71;
+    --status-plum-bg: #F4EEF5;
+    --status-plum-border: #D1BFD4;
+
+    --font-serif: 'Fraunces', 'Newsreader', Georgia, serif;
+    --font-sans: 'Instrument Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', 'IBM Plex Mono', monospace;
+
+    --radius-xs: 2px;
+    --radius-sm: 4px;
+    --radius-md: 6px;
+    --radius-lg: 8px;
+    --radius-full: 9999px;
+
+    /* Very soft tactile paper shadow */
+    --shadow-paper: 0 1px 3px rgba(28, 26, 23, 0.04), 0 1px 2px rgba(28, 26, 23, 0.02);
+    --shadow-card: 0 2px 5px rgba(28, 26, 23, 0.05), 0 1px 2px rgba(28, 26, 23, 0.03);
+    --shadow-popover: 0 4px 14px rgba(28, 26, 23, 0.08), 0 1px 4px rgba(28, 26, 23, 0.04);
+  }
+
+  .dark {
+    --paper: #14120F;
+    --paper-raised: #1D1A16;
+    --paper-sunk: #100E0C;
+    --paper-highlight: #26231E;
+
+    --ink: #EDE6D8;
+    --ink-soft: #A8A193;
+    --ink-faint: #7A7468;
+    --rule: #36322B;
+    --rule-subtle: #27241F;
+
+    --accent: #C0624F;
+    --accent-hover: #D27461;
+    --accent-faint: rgba(192, 98, 79, 0.15);
+
+    --status-moss: #6BA879;
+    --status-moss-bg: #1B291E;
+    --status-moss-border: #2A4230;
+
+    --status-slate: #8A97A8;
+    --status-slate-bg: #1C232D;
+    --status-slate-border: #2D3A4B;
+
+    --status-ochre: #D9A240;
+    --status-ochre-bg: #2B2110;
+    --status-ochre-border: #4D3C1D;
+
+    --status-brick: #D46655;
+    --status-brick-bg: #2C1613;
+    --status-brick-border: #522923;
+
+    --status-teal: #579B9E;
+    --status-teal-bg: #142526;
+    --status-teal-border: #264648;
+
+    --status-plum: #A481AC;
+    --status-plum-bg: #251B27;
+    --status-plum-border: #443248;
+
+    --shadow-paper: 0 1px 3px rgba(0, 0, 0, 0.3);
+    --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.4);
+    --shadow-popover: 0 4px 18px rgba(0, 0, 0, 0.5);
+  }
+
+  body {
+    background-color: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    line-height: 1.6;
+    /* Subtle 3% paper grain noise texture */
+    background-image: radial-gradient(rgba(28, 26, 23, 0.02) 1px, transparent 0);
+    background-size: 24px 24px;
+  }
+
+  .dark body {
+    background-image: radial-gradient(rgba(237, 230, 216, 0.02) 1px, transparent 0);
+  }
+
+  /* Catalog card ink rulings */
+  .catalog-card-rule {
+    background: repeating-linear-gradient(
+      transparent,
+      transparent 27px,
+      var(--rule-subtle) 28px
+    );
+  }
+}
+
+/* Library stamped text motif */
+.stamp-mark {
+  border: 1.5px solid currentColor;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(-2deg);
+  transform-origin: center center;
+  transition: transform 0.15s ease-out;
+}
+
+.stamp-mark:hover {
+  transform: rotate(0deg) scale(1.02);
+}
+
+/* Due-slip perforated edge motif */
+.due-slip-edge {
+  border-top: 2px dashed var(--rule);
+}
+
+/* Spine stripe indicators */
+.spine-indicator {
+  position: relative;
+}
+.spine-indicator::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  border-top-left-radius: 2px;
+  border-bottom-left-radius: 2px;
+}
+
+/* Focus rings with high contrast */
+*:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Custom minimal scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--rule);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-faint);
+}
