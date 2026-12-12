@@ -52,3 +52,32 @@ export function getBookUrl(book: { id?: string; title: string; shelf_location?: 
   const slug = slugify(book.title);
   return `/books/${slug || book.id || 'volume'}`;
 }
+
+export function getAllowedEmailDomains(): string[] {
+  const raw = import.meta.env.VITE_ALLOWED_EMAIL_DOMAINS || 'acn.edu,acn.edu.in';
+  return raw
+    .split(',')
+    .map((d: string) => d.trim().toLowerCase().replace(/^@/, ''))
+    .filter(Boolean);
+}
+
+export function isAllowedCollegeEmail(email: string): boolean {
+  const normalized = email.trim().toLowerCase();
+  const atIndex = normalized.lastIndexOf('@');
+  if (atIndex <= 0) return false;
+  const domain = normalized.slice(atIndex + 1);
+  return getAllowedEmailDomains().includes(domain);
+}
+
+export function formatRoleLabel(role?: string): string {
+  switch (role) {
+    case 'super_admin':
+      return 'Super Admin';
+    case 'librarian':
+      return 'Librarian';
+    case 'student':
+      return 'Student';
+    default:
+      return 'Visitor';
+  }
+}

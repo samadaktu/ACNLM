@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { libraryStore } from '../lib/store/libraryStore';
-import { Book, Resource, BookRequest, AvailabilityAlert, NotesRequest, NotificationItem } from '../types';
+import { Book, Resource, BookRequest, BookingWindow, AvailabilityAlert, NotesRequest, NotificationItem } from '../types';
 
 export function useLibraryData() {
   const [, setTick] = useState(0);
@@ -29,6 +29,10 @@ export function useLibraryData() {
 
   const getStudentRequests = useCallback((studentId: string): BookRequest[] => {
     return libraryStore.getRequestsForStudent(studentId);
+  }, []);
+
+  const getBookBookingWindows = useCallback((bookId: string): BookingWindow[] => {
+    return libraryStore.getBookBookingWindows(bookId);
   }, []);
 
   const getAllRequests = useCallback((): BookRequest[] => {
@@ -60,6 +64,7 @@ export function useLibraryData() {
     getBook,
     getResources,
     getStudentRequests,
+    getBookBookingWindows,
     getAllRequests,
     getStudentAlerts,
     getStudentNotesRequests,

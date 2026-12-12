@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   ShieldAlert,
   User,
+  LogIn,
   LogOut,
   ChevronDown,
   Layers,
@@ -20,7 +21,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useTheme } from '../../hooks/useTheme';
 import { useLibraryData } from '../../hooks/useLibraryData';
 import { Badge } from '../ui/Badge';
-import { cn, formatDate } from '../../lib/utils';
+import { cn, formatDate, formatRoleLabel } from '../../lib/utils';
 import * as Popover from '@radix-ui/react-popover';
 
 export const Header: React.FC = () => {
@@ -234,84 +235,96 @@ export const Header: React.FC = () => {
               </Link>
             )}
 
-            {/* Persona Switcher / Profile Menu */}
-            <Popover.Root>
-              <Popover.Trigger asChild>
-                <button
-                  className="flex items-center gap-1.5 p-1 sm:px-2 sm:py-1.5 rounded-xs text-xs font-mono border border-rule bg-paper-raised hover:bg-paper-sunk transition-colors shadow-paper"
-                  title="Switch Persona or Account"
+            {/* Auth Buttons (Logged out) or Profile Menu (Logged in) */}
+            {!user ? (
+              <div className="flex items-center gap-2">
+                <Link
+                  to="/auth/register"
+                  className="hidden sm:inline-flex items-center px-3 py-1.5 rounded-xs text-xs font-mono font-medium text-ink-soft hover:text-ink border border-rule bg-paper-raised hover:bg-paper-sunk transition-colors"
                 >
-                  <User className="w-3.5 h-3.5 text-ink-soft" />
-                  <span className="hidden lg:inline max-w-[110px] truncate text-ink font-medium">
-                    {user ? user.full_name.split(' ')[0] : 'Sign In'}
-                  </span>
-                  <ChevronDown className="w-3 h-3 text-ink-faint" />
-                </button>
-              </Popover.Trigger>
-              <Popover.Portal>
-                <Popover.Content
-                  align="end"
-                  sideOffset={8}
-                  className="z-50 w-72 bg-paper border border-rule rounded-sm shadow-popover p-3 text-xs"
+                  Register
+                </Link>
+                <Link
+                  to="/auth/login"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xs text-xs font-mono font-semibold bg-accent text-paper hover:bg-accent-hover transition-colors shadow-paper"
                 >
-                  <div className="pb-2 mb-2 border-b border-rule">
-                    <span className="font-mono text-[10px] text-ink-faint uppercase tracking-wider block">
-                      Active User
+                  <LogIn className="w-3.5 h-3.5" />
+                  <span>Sign In</span>
+                </Link>
+              </div>
+            ) : (
+              <Popover.Root>
+                <Popover.Trigger asChild>
+                  <button
+                    className="flex items-center gap-1.5 p-1 sm:px-2.5 sm:py-1.5 rounded-xs text-xs font-mono border border-rule bg-paper-raised hover:bg-paper-sunk transition-colors shadow-paper"
+                    title="Account & Role Menu"
+                  >
+                    <User className="w-3.5 h-3.5 text-ink-soft" />
+                    <span className="hidden lg:inline max-w-[110px] truncate text-ink font-medium">
+                      {user.full_name.split(' ')[0]}
                     </span>
-                    {user ? (
+                    <ChevronDown className="w-3 h-3 text-ink-faint" />
+                  </button>
+                </Popover.Trigger>
+                <Popover.Portal>
+                  <Popover.Content
+                    align="end"
+                    sideOffset={8}
+                    className="z-50 w-72 bg-paper border border-rule rounded-sm shadow-popover p-3 text-xs"
+                  >
+                    <div className="pb-2 mb-2 border-b border-rule">
+                      <span className="font-mono text-[10px] text-ink-faint uppercase tracking-wider block">
+                        Active User
+                      </span>
                       <div>
                         <p className="font-serif text-sm font-semibold text-ink mt-0.5">{user.full_name}</p>
                         <p className="text-[11px] text-ink-faint font-mono">{user.email}</p>
                         <Badge status={user.role} className="mt-1">
-                          Role: {user.role.toUpperCase()}
+                          Role: {formatRoleLabel(user.role)}
                         </Badge>
                       </div>
-                    ) : (
-                      <p className="text-ink-soft italic">Browsing as Visitor (Read-only)</p>
-                    )}
-                  </div>
+                    </div>
 
-                  {/* Quick Demo Role Switcher ONLY when Supabase is not configured */}
-                  {!isSupabaseAuth && availableDemoUsers.length > 0 && (
-                    <div className="py-1">
-                      <span className="font-mono text-[10px] text-ink-faint uppercase tracking-wider block mb-1.5">
-                        Switch Role for Testing
-                      </span>
-                      <div className="space-y-1">
-                        {availableDemoUsers.map((p) => (
-                          <button
-                            key={p.id}
-                            onClick={() => switchDemoUser(p.id)}
-                            className={cn(
-                              'w-full text-left p-1.5 rounded-xs flex items-center justify-between transition-colors font-mono text-[11px]',
-                              user?.id === p.id
-                                ? 'bg-accent/10 text-accent font-semibold'
-                                : 'hover:bg-paper-sunk text-ink-soft'
-                            )}
-                          >
-                            <span className="truncate">{p.full_name}</span>
-                            <span className="text-[10px] uppercase opacity-75">
-                              {p.role === 'admin' ? 'Librarian' : 'Student'}
-                            </span>
-                          </button>
-                        ))}
+                    {/* Quick Demo Role Switcher ONLY when Supabase is not configured */}
+                    {!isSupabaseAuth && availableDemoUsers.length > 0 && (
+                      <div className="py-1">
+                        <span className="font-mono text-[10px] text-ink-faint uppercase tracking-wider block mb-1.5">
+                          Switch Role for Testing
+                        </span>
+                        <div className="space-y-1">
+                          {availableDemoUsers.map((p) => (
+                            <button
+                              key={p.id}
+                              onClick={() => switchDemoUser(p.id)}
+                              className={cn(
+                                'w-full text-left p-1.5 rounded-xs flex items-center justify-between transition-colors font-mono text-[11px]',
+                                user.id === p.id
+                                  ? 'bg-accent/10 text-accent font-semibold'
+                                  : 'hover:bg-paper-sunk text-ink-soft'
+                              )}
+                            >
+                              <span className="truncate">{p.full_name}</span>
+                              <span className="text-[10px] uppercase opacity-75">
+                                {formatRoleLabel(p.role)}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    )}
 
-                  {isSupabaseAuth && user && (
-                    <div className="py-1 space-y-1 font-mono text-[11px]">
-                      <Link
-                        to={isAdmin ? '/admin' : '/dashboard'}
-                        className="block p-1.5 rounded-xs hover:bg-paper-sunk text-ink transition-colors"
-                      >
-                        {isAdmin ? 'Open Admin Desk →' : 'Open My Desk →'}
-                      </Link>
-                    </div>
-                  )}
+                    {isSupabaseAuth && (
+                      <div className="py-1 space-y-1 font-mono text-[11px]">
+                        <Link
+                          to={isAdmin ? '/admin' : '/dashboard'}
+                          className="block p-1.5 rounded-xs hover:bg-paper-sunk text-ink transition-colors"
+                        >
+                          {isAdmin ? 'Open Admin Desk →' : 'Open My Desk →'}
+                        </Link>
+                      </div>
+                    )}
 
-                  <div className="pt-2 mt-2 border-t border-rule flex justify-between items-center">
-                    {user ? (
+                    <div className="pt-2 mt-2 border-t border-rule flex justify-between items-center">
                       <button
                         onClick={() => void logout()}
                         className="flex items-center gap-1.5 text-brick hover:underline font-mono text-[11px]"
@@ -319,38 +332,23 @@ export const Header: React.FC = () => {
                         <LogOut className="w-3 h-3" />
                         Log out
                       </button>
-                    ) : (
-                      <div className="flex items-center justify-between w-full">
-                        <Link
-                          to="/auth/login"
-                          className="text-accent hover:underline font-mono text-[11px] font-semibold"
+                      {!isSupabaseAuth && (
+                        <button
+                          onClick={() => {
+                            store.resetToDefault();
+                            window.location.reload();
+                          }}
+                          className="text-ink-faint hover:text-ink text-[10px] font-mono underline"
+                          title="Reset seed data to original state"
                         >
-                          Sign in →
-                        </Link>
-                        <Link
-                          to="/auth/register"
-                          className="text-ink-soft hover:text-ink hover:underline font-mono text-[11px]"
-                        >
-                          Register
-                        </Link>
-                      </div>
-                    )}
-                    {!isSupabaseAuth && (
-                      <button
-                        onClick={() => {
-                          store.resetToDefault();
-                          window.location.reload();
-                        }}
-                        className="text-ink-faint hover:text-ink text-[10px] font-mono underline"
-                        title="Reset seed data to original state"
-                      >
-                        Reset Seed
-                      </button>
-                    )}
-                  </div>
-                </Popover.Content>
-              </Popover.Portal>
-            </Popover.Root>
+                          Reset Seed
+                        </button>
+                      )}
+                    </div>
+                  </Popover.Content>
+                </Popover.Portal>
+              </Popover.Root>
+            )}
           </div>
         </div>
       </div>

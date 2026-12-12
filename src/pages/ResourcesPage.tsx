@@ -219,7 +219,7 @@ export const ResourcesPage: React.FC = () => {
                 {/* Uploader provenance tag */}
                 <div className="mt-3 flex items-center gap-1.5 font-mono text-[10px] text-ink-faint">
                   <span className="px-1.5 py-0.5 bg-paper-sunk border border-rule/60 rounded-xs">
-                    {res.uploader_role === 'admin' ? 'Official Library Archive' : 'Student Contribution'}
+                    {res.uploader_role !== 'student' ? 'Official Library Archive' : 'Student Contribution'}
                   </span>
                   {res.uploader_name && <span>• {res.uploader_name}</span>}
                 </div>

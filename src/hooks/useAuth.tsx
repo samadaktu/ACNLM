@@ -1,20 +1,23 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { Profile } from '../types';
+import { Profile, UserRole, isStaffRole } from '../types';
 import { libraryStore } from '../lib/store/libraryStore';
 import { supabase, isConfigured } from '../lib/supabase/client';
+import { getAllowedEmailDomains, isAllowedCollegeEmail } from '../lib/utils';
 import type { User as SupabaseAuthUser } from '@supabase/supabase-js';
 
 interface AuthResult {
   success: boolean;
   error?: string;
-  role?: 'student' | 'admin';
+  role?: UserRole;
   requiresEmailConfirmation?: boolean;
 }
 
 interface AuthContextType {
   user: Profile | null;
-  role: 'student' | 'admin' | 'visitor';
+  role: UserRole | 'visitor';
   isAdmin: boolean;
+  isLibrarian: boolean;
+  isSuperAdmin: boolean;
   isStudent: boolean;
   isLoadingAuth: boolean;
   isSupabaseAuth: boolean;
@@ -186,6 +189,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     profileData: Omit<Profile, 'id' | 'role' | 'created_at' | 'updated_at'>,
     password?: string
   ): Promise<AuthResult> => {
+    if (!isAllowedCollegeEmail(profileData.email)) {
+      const allowed = getAllowedEmailDomains().map((d) => `@${d}`).join(' or ');
+      return {
+        success: false,
+        error: `Registration is restricted to ACN students only (${allowed}).`,
+      };
+    }
+
     if (isConfigured && supabase) {
       if (!password || password.length < 6) {
         return { success: false, error: 'Password must be at least 6 characters long.' };
@@ -269,7 +280,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const role = user ? user.role : 'visitor';
-  const isAdmin = user?.role === 'admin';
+  const isSuperAdmin = user?.role === 'super_admin';
+  const isLibrarian = user?.role === 'librarian';
+  const isAdmin = isStaffRole(user?.role);
   const isStudent = user?.role === 'student';
 
   return (
@@ -278,6 +291,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         role,
         isAdmin,
+        isLibrarian,
+        isSuperAdmin,
         isStudent,
         isLoadingAuth,
         isSupabaseAuth: isConfigured,

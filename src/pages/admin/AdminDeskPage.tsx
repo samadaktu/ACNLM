@@ -34,11 +34,11 @@ import { Input, Textarea } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { Modal } from '../../components/ui/Modal';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { formatDate, formatTime, formatBytes } from '../../lib/utils';
-import { Book, BookRequest, Resource, ResourceType } from '../../types';
+import { formatDate, formatTime, formatBytes, formatRoleLabel } from '../../lib/utils';
+import { Book, BookRequest, Profile, Resource, ResourceType, UserRole } from '../../types';
 
 export const AdminDeskPage: React.FC = () => {
-  const { user, isAdmin, isLoadingAuth, isSupabaseAuth, switchDemoUser, availableDemoUsers } = useAuth();
+  const { user, isAdmin, isSuperAdmin, isLoadingAuth, isSupabaseAuth, switchDemoUser, availableDemoUsers } = useAuth();
   const {
     books,
     getAllRequests,
@@ -99,6 +99,12 @@ export const AdminDeskPage: React.FC = () => {
   // Search in Manage Books & Requests
   const [bookTableSearch, setBookTableSearch] = useState('');
   const [requestFilterStatus, setRequestFilterStatus] = useState<string>('all');
+  const [requestSearch, setRequestSearch] = useState('');
+
+  // Super Admin User & Role Management state
+  const [userSearch, setUserSearch] = useState('');
+  const [userRoleFilter, setUserRoleFilter] = useState<'all' | UserRole>('all');
+  const [removingUser, setRemovingUser] = useState<Profile | null>(null);
 
   // Official Admin Resource Upload Modal state
   const [adminUploadModalOpen, setAdminUploadModalOpen] = useState(false);
@@ -183,7 +189,9 @@ export const AdminDeskPage: React.FC = () => {
                 variant="primary"
                 size="sm"
                 onClick={() => {
-                  const librarian = availableDemoUsers.find((u) => u.role === 'admin');
+                  const librarian = availableDemoUsers.find(
+                    (u) => u.role === 'librarian' || u.role === 'super_admin'
+                  );
                   if (librarian) switchDemoUser(librarian.id);
                 }}
               >
@@ -212,7 +220,15 @@ export const AdminDeskPage: React.FC = () => {
   // Filtered requests queue
   const filteredRequests = allRequests.filter((r) => {
     if (requestFilterStatus !== 'all' && r.status !== requestFilterStatus) return false;
-    return true;
+    const q = requestSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      r.id.toLowerCase().includes(q) ||
+      r.student_name.toLowerCase().includes(q) ||
+      (r.roll_number || '').toLowerCase().includes(q) ||
+      (r.book?.title || '').toLowerCase().includes(q) ||
+      (r.book?.shelf_location || '').toLowerCase().includes(q)
+    );
   });
 
   // Filtered books for table
@@ -339,7 +355,7 @@ export const AdminDeskPage: React.FC = () => {
         mime_type: adminUploadFile ? adminUploadFile.type : 'application/pdf',
         uploader_id: user.id,
         uploader_name: user.full_name,
-        uploader_role: 'admin',
+        uploader_role: user.role,
         admin_feedback: 'Published directly by ACN Library Staff.',
       },
       true,
@@ -361,7 +377,7 @@ export const AdminDeskPage: React.FC = () => {
   const tabs: TabItem[] = [
     {
       id: 'overview',
-      label: 'Desk Worklist',
+      label: 'Worklist',
       count: pendingRequests.length + pendingResources.length,
       content: (
         <div className="space-y-6">
@@ -474,42 +490,120 @@ export const AdminDeskPage: React.FC = () => {
     },
     {
       id: 'requests',
-      label: 'Book Requests Queue',
+      label: 'Book Requests',
       count: allRequests.length,
       content: (
         <div className="space-y-4">
-          {/* Status Filter Chips */}
-          <div className="flex flex-wrap items-center gap-1.5 pb-2 border-b border-rule font-mono text-xs">
-            <span className="text-ink-faint mr-1 uppercase text-[10px]">Filter Status:</span>
-            {[
-              { label: 'All', value: 'all' },
-              { label: 'Submitted', value: 'submitted' },
-              { label: 'Under Review', value: 'under_review' },
-              { label: 'Allotted for Pickup', value: 'approved_allotted' },
-              { label: 'Issued (Loaned)', value: 'issued' },
-              { label: 'Returned', value: 'returned' },
-              { label: 'Rejected', value: 'rejected' },
-            ].map((f) => (
-              <button
-                key={f.value}
-                onClick={() => setRequestFilterStatus(f.value)}
-                className={`px-2.5 py-1 rounded-xs border transition-colors ${
-                  requestFilterStatus === f.value
-                    ? 'bg-accent text-paper border-accent font-semibold'
-                    : 'bg-paper-raised text-ink-soft border-rule hover:border-ink-soft'
-                }`}
+          {/* Search & Status Filter Toolbar */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-rule">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-ink-faint absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={requestSearch}
+                onChange={(e) => setRequestSearch(e.target.value)}
+                placeholder="Search book, student, roll no, slip..."
+                className="w-full lg:w-72 pl-8 pr-3 py-1.5 text-xs font-mono bg-paper border border-rule rounded-xs text-ink placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs">
+              <span className="text-ink-faint mr-1 uppercase text-[10px]">Status:</span>
+              {[
+                { label: 'All', value: 'all' },
+                { label: 'Submitted', value: 'submitted' },
+                { label: 'Under Review', value: 'under_review' },
+                { label: 'Allotted', value: 'approved_allotted' },
+                { label: 'Issued', value: 'issued' },
+                { label: 'Returned', value: 'returned' },
+                { label: 'Rejected', value: 'rejected' },
+              ].map((f) => (
+                <button
+                  key={f.value}
+                  onClick={() => setRequestFilterStatus(f.value)}
+                  className={`px-2.5 py-1 rounded-xs border transition-colors ${
+                    requestFilterStatus === f.value
+                      ? 'bg-accent text-paper border-accent font-semibold'
+                      : 'bg-paper-raised text-ink-soft border-rule hover:border-ink-soft'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Mobile Card View for Book Requests (< md) */}
+          <div className="grid grid-cols-1 gap-3 md:hidden">
+            {filteredRequests.map((req) => (
+              <div
+                key={req.id}
+                className="p-4 bg-paper-raised border border-rule rounded-sm shadow-paper space-y-2.5"
               >
-                {f.label}
-              </button>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-serif font-bold text-ink block truncate">
+                      {req.book?.title}
+                    </span>
+                    <span className="font-mono text-[10px] text-ink-faint">
+                      {req.book?.shelf_location} • Slip {req.id.slice(0, 8)}
+                    </span>
+                  </div>
+                  <Badge status={req.status} withDot />
+                </div>
+
+                <div className="text-xs font-mono text-ink-soft border-t border-rule-subtle pt-2 space-y-1">
+                  <div>
+                    <span className="text-ink font-medium">{req.student_name}</span>{' '}
+                    <span className="text-ink-faint">({req.roll_number || req.course_branch})</span>
+                  </div>
+                  <div className="text-[11px] text-ink-faint">
+                    Dates:{' '}
+                    {req.booking_from && req.booking_to
+                      ? `${formatDate(req.booking_from)} → ${formatDate(req.booking_to)}`
+                      : 'Standard 7d'}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-rule-subtle">
+                  {['submitted', 'under_review', 'waiting'].includes(req.status) && (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={!req.book || req.book.available_copies <= 0}
+                      onClick={() => handleAllot(req)}
+                    >
+                      Allot
+                    </Button>
+                  )}
+                  {req.status === 'approved_allotted' && (
+                    <Button variant="primary" size="sm" onClick={() => handleIssue(req)}>
+                      Hand Over (Issue)
+                    </Button>
+                  )}
+                  {req.status === 'issued' && (
+                    <Button variant="secondary" size="sm" onClick={() => handleReturn(req)}>
+                      Record Return
+                    </Button>
+                  )}
+                  {['submitted', 'under_review', 'waiting', 'approved_allotted'].includes(req.status) && (
+                    <Button variant="danger" size="sm" onClick={() => setRejectingRequest(req)}>
+                      Reject
+                    </Button>
+                  )}
+                </div>
+              </div>
             ))}
           </div>
 
-          <Table>
+          <div className="hidden md:block">
+            <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Slip ID</TableHead>
                 <TableHead>Title & Shelf</TableHead>
                 <TableHead>Student</TableHead>
+                <TableHead>Booking Dates</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Submitted</TableHead>
                 <TableHead className="text-right">Desk Actions</TableHead>
@@ -530,6 +624,11 @@ export const AdminDeskPage: React.FC = () => {
                     <span className="font-mono text-[10px] text-ink-faint">
                       {req.roll_number || req.course_branch}
                     </span>
+                  </TableCell>
+                  <TableCell className="font-mono text-xs text-ink-soft whitespace-nowrap">
+                    {req.booking_from && req.booking_to
+                      ? `${formatDate(req.booking_from)} → ${formatDate(req.booking_to)}`
+                      : 'Standard 7d'}
                   </TableCell>
                   <TableCell>
                     <Badge status={req.status} withDot />
@@ -582,6 +681,7 @@ export const AdminDeskPage: React.FC = () => {
               ))}
             </TableBody>
           </Table>
+          </div>
         </div>
       ),
     },
@@ -858,7 +958,7 @@ export const AdminDeskPage: React.FC = () => {
     },
     {
       id: 'broadcast',
-      label: 'Broadcast Announcements',
+      label: 'Broadcast',
       content: (
         <div className="max-w-xl bg-paper-raised border border-rule rounded-sm p-6 shadow-paper space-y-4">
           <div>
@@ -893,33 +993,386 @@ export const AdminDeskPage: React.FC = () => {
         </div>
       ),
     },
+    ...(isSuperAdmin
+      ? [
+          {
+            id: 'users-roles',
+            label: 'Users & Roles',
+            count: state.profiles.length,
+            content: (() => {
+              const filteredProfiles = state.profiles.filter((p) => {
+                const matchesRole = userRoleFilter === 'all' || p.role === userRoleFilter;
+                const q = userSearch.trim().toLowerCase();
+                const matchesSearch =
+                  !q ||
+                  p.full_name.toLowerCase().includes(q) ||
+                  p.email.toLowerCase().includes(q) ||
+                  (p.roll_number || '').toLowerCase().includes(q) ||
+                  p.course_branch.toLowerCase().includes(q);
+                return matchesRole && matchesSearch;
+              });
+
+              const superAdminCount = state.profiles.filter((p) => p.role === 'super_admin').length;
+              const librarianCount = state.profiles.filter((p) => p.role === 'librarian').length;
+              const studentCount = state.profiles.filter((p) => p.role === 'student').length;
+
+              return (
+                <div className="space-y-5">
+                  {/* Summary Stat Cards */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono text-xs">
+                    <div className="p-3 bg-paper-raised border border-rule rounded-sm shadow-paper">
+                      <span className="text-ink-faint uppercase text-[10px] block">Total Accounts</span>
+                      <span className="font-serif text-2xl font-bold text-ink">{state.profiles.length}</span>
+                    </div>
+                    <div className="p-3 bg-paper-raised border border-rule rounded-sm shadow-paper">
+                      <span className="text-ink-faint uppercase text-[10px] block">Super Admins</span>
+                      <span className="font-serif text-2xl font-bold text-ochre">{superAdminCount}</span>
+                    </div>
+                    <div className="p-3 bg-paper-raised border border-rule rounded-sm shadow-paper">
+                      <span className="text-ink-faint uppercase text-[10px] block">Librarians</span>
+                      <span className="font-serif text-2xl font-bold text-tealStatus">{librarianCount}</span>
+                    </div>
+                    <div className="p-3 bg-paper-raised border border-rule rounded-sm shadow-paper">
+                      <span className="text-ink-faint uppercase text-[10px] block">Students</span>
+                      <span className="font-serif text-2xl font-bold text-accent">{studentCount}</span>
+                    </div>
+                  </div>
+
+                  {/* Header + Search & Role Filter Toolbar */}
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-rule">
+                    <div>
+                      <h3 className="font-serif text-lg font-bold text-ink">
+                        User &amp; Role Management
+                      </h3>
+                      <p className="font-sans text-xs text-ink-soft">
+                        Assign Librarian permissions to authorized ACN staff, promote Super Admins, or remove accounts.
+                      </p>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-ink-faint absolute left-2.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={userSearch}
+                          onChange={(e) => setUserSearch(e.target.value)}
+                          placeholder="Search name, email, branch..."
+                          className="w-full sm:w-56 pl-8 pr-3 py-1.5 text-xs font-mono bg-paper border border-rule rounded-xs text-ink placeholder:text-ink-faint focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1 font-mono text-[11px]">
+                        {(
+                          [
+                            { value: 'all', label: 'All' },
+                            { value: 'super_admin', label: 'Super Admin' },
+                            { value: 'librarian', label: 'Librarian' },
+                            { value: 'student', label: 'Student' },
+                          ] as const
+                        ).map((f) => (
+                          <button
+                            key={f.value}
+                            type="button"
+                            onClick={() => setUserRoleFilter(f.value)}
+                            className={`px-2.5 py-1 rounded-xs border transition-colors ${
+                              userRoleFilter === f.value
+                                ? 'bg-accent text-paper border-accent font-semibold'
+                                : 'bg-paper-raised text-ink-soft border-rule hover:border-ink-soft'
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {filteredProfiles.length === 0 ? (
+                    <EmptyState
+                      type="stamp"
+                      title="No Matching Accounts"
+                      description="Try clearing the search query or switching the role filter."
+                    />
+                  ) : (
+                    <>
+                      {/* Mobile Responsive Card View (< md) */}
+                      <div className="grid grid-cols-1 gap-3 md:hidden">
+                        {filteredProfiles.map((profile) => {
+                          const isSelf = profile.id === user?.id;
+                          return (
+                            <div
+                              key={profile.id}
+                              className="p-4 bg-paper-raised border border-rule rounded-sm shadow-paper space-y-3"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <span className="font-serif font-bold text-ink block truncate">
+                                    {profile.full_name} {isSelf && <span className="text-accent font-mono text-xs">(You)</span>}
+                                  </span>
+                                  <span className="font-mono text-[11px] text-ink-faint block truncate">
+                                    {profile.email}
+                                  </span>
+                                </div>
+                                <Badge status={profile.role}>{formatRoleLabel(profile.role)}</Badge>
+                              </div>
+
+                              <div className="text-xs font-mono text-ink-soft border-t border-rule-subtle pt-2 flex flex-wrap gap-x-3 gap-y-1">
+                                <span>ID: {profile.roll_number || '—'}</span>
+                                <span>• {profile.course_branch}</span>
+                              </div>
+
+                              <div className="flex items-center justify-between gap-2 pt-2 border-t border-rule-subtle">
+                                <select
+                                  aria-label={`Role for ${profile.full_name}`}
+                                  value={profile.role}
+                                  disabled={isSelf}
+                                  onChange={async (e) => {
+                                    if (!user) return;
+                                    const nextRole = e.target.value as UserRole;
+                                    const res = await store.updateUserRole(profile.id, nextRole, user);
+                                    if (res.success) {
+                                      success(
+                                        'Role Updated',
+                                        `${profile.full_name} is now ${formatRoleLabel(nextRole)}.`
+                                      );
+                                    } else {
+                                      error('Role Update Failed', res.error);
+                                    }
+                                  }}
+                                  className="flex-1 px-2.5 py-1.5 text-xs font-mono bg-paper border border-rule rounded-xs text-ink focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent disabled:opacity-50"
+                                >
+                                  <option value="student">Student</option>
+                                  <option value="librarian">Librarian</option>
+                                  <option value="super_admin">Super Admin</option>
+                                </select>
+                                <Button
+                                  variant="danger"
+                                  size="sm"
+                                  disabled={isSelf}
+                                  onClick={() => setRemovingUser(profile)}
+                                >
+                                  Remove
+                                </Button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Desktop Table View (>= md) */}
+                      <div className="hidden md:block">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Name &amp; Email</TableHead>
+                              <TableHead>ID / Branch</TableHead>
+                              <TableHead>Current Role</TableHead>
+                              <TableHead>Assign Role</TableHead>
+                              <TableHead className="text-right">Action</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {filteredProfiles.map((profile) => {
+                              const isSelf = profile.id === user?.id;
+                              return (
+                                <TableRow key={profile.id}>
+                                  <TableCell>
+                                    <span className="font-serif font-bold text-ink block">
+                                      {profile.full_name}{' '}
+                                      {isSelf && (
+                                        <span className="font-mono text-[10px] text-accent ml-1">(You)</span>
+                                      )}
+                                    </span>
+                                    <span className="font-mono text-[11px] text-ink-faint">{profile.email}</span>
+                                  </TableCell>
+                                  <TableCell className="font-mono text-xs text-ink-soft">
+                                    <div>{profile.roll_number || '—'}</div>
+                                    <div className="text-[10px] text-ink-faint">{profile.course_branch}</div>
+                                  </TableCell>
+                                  <TableCell>
+                                    <Badge status={profile.role}>{formatRoleLabel(profile.role)}</Badge>
+                                  </TableCell>
+                                  <TableCell>
+                                    <select
+                                      aria-label={`Role for ${profile.full_name}`}
+                                      value={profile.role}
+                                      disabled={isSelf}
+                                      onChange={async (e) => {
+                                        if (!user) return;
+                                        const nextRole = e.target.value as UserRole;
+                                        const res = await store.updateUserRole(profile.id, nextRole, user);
+                                        if (res.success) {
+                                          success(
+                                            'Role Updated',
+                                            `${profile.full_name} is now ${formatRoleLabel(nextRole)}.`
+                                          );
+                                        } else {
+                                          error('Role Update Failed', res.error);
+                                        }
+                                      }}
+                                      className="px-2.5 py-1.5 text-xs font-mono bg-paper border border-rule rounded-xs text-ink focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent disabled:opacity-50"
+                                    >
+                                      <option value="student">Student</option>
+                                      <option value="librarian">Librarian</option>
+                                      <option value="super_admin">Super Admin</option>
+                                    </select>
+                                  </TableCell>
+                                  <TableCell className="text-right">
+                                    <Button
+                                      variant="danger"
+                                      size="sm"
+                                      disabled={isSelf}
+                                      onClick={() => setRemovingUser(profile)}
+                                    >
+                                      Remove
+                                    </Button>
+                                  </TableCell>
+                                </TableRow>
+                              );
+                            })}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    </>
+                  )}
+
+                  {/* Confirm Remove User Modal */}
+                  <Modal
+                    isOpen={Boolean(removingUser)}
+                    onClose={() => setRemovingUser(null)}
+                    title="Confirm Account Removal"
+                    description="This will remove the user's profile and library access."
+                  >
+                    {removingUser && (
+                      <div className="space-y-4 font-sans text-sm">
+                        <div className="p-3 bg-paper-sunk border border-rule rounded-xs">
+                          <p className="font-serif font-bold text-ink">{removingUser.full_name}</p>
+                          <p className="font-mono text-xs text-ink-faint">{removingUser.email}</p>
+                        </div>
+                        <div className="flex justify-end gap-2 pt-2 border-t border-rule">
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setRemovingUser(null)}
+                          >
+                            Cancel
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="danger"
+                            size="sm"
+                            onClick={async () => {
+                              if (!user) return;
+                              const target = removingUser;
+                              setRemovingUser(null);
+                              const res = await store.removeUser(target.id, user);
+                              if (res.success) {
+                                success('User Removed', `${target.full_name} has been removed.`);
+                              } else {
+                                error('Removal Failed', res.error);
+                              }
+                            }}
+                          >
+                            Confirm Remove
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </Modal>
+                </div>
+              );
+            })(),
+          },
+        ]
+      : []),
   ];
 
+  const totalAvailableCopies = books.reduce((sum, b) => sum + b.available_copies, 0);
+  const totalCopiesCount = books.reduce((sum, b) => sum + b.total_copies, 0);
+
   return (
-    <div className="space-y-8">
-      {/* Top Editorial Admin Desk Header */}
-      <div className="border-b border-rule pb-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-xs uppercase tracking-widest text-accent font-semibold">
-                Librarian Work Desk • Authorized Session
+    <div className="space-y-6">
+      {/* Executive Admin Desk Header Card */}
+      <div className="bg-paper-raised border border-rule rounded-sm p-5 sm:p-6 shadow-card">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge status={user?.role}>{formatRoleLabel(user?.role)}</Badge>
+              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-moss font-medium">
+                <span className="w-1.5 h-1.5 rounded-full bg-moss animate-pulse" />
+                Authorized Session
               </span>
-              <button
-                onClick={() => setShortcutsModalOpen(true)}
-                className="hidden sm:inline-flex items-center gap-1 font-mono text-[10px] text-ink-faint hover:text-ink px-1.5 py-0.5 rounded-xs border border-rule bg-paper-sunk"
-                title="Keyboard Shortcuts (?)"
-              >
-                <Keyboard className="w-3 h-3" />
-                <span>Shortcuts (?)</span>
-              </button>
             </div>
-            <h1 className="font-serif text-3xl sm:text-4xl font-bold text-ink mt-1">
-              {user?.full_name || 'Chief Librarian'}
+            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-ink tracking-tight">
+              {isSuperAdmin ? 'Super Admin Control Desk' : 'Librarian Circulation Desk'}
             </h1>
-            <p className="font-sans text-xs sm:text-sm text-ink-soft mt-1">
-              Circulation Management, Copy Allotments & Course Vault Administration.
+            <p className="font-sans text-xs sm:text-sm text-ink-soft">
+              Signed in as <span className="font-medium text-ink">{user?.full_name}</span>{' '}
+              <span className="font-mono text-xs text-ink-faint">({user?.email})</span> — Manage circulation, book allotments, resources, and access.
             </p>
+          </div>
+
+          {/* Quick Desk Toolbar */}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setAddBookModalOpen(true)}
+            >
+              <Plus className="w-3.5 h-3.5 mr-1.5" />
+              Add Book
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setAdminUploadModalOpen(true)}
+            >
+              <Upload className="w-3.5 h-3.5 mr-1.5" />
+              Publish Notes
+            </Button>
+            <button
+              onClick={() => setShortcutsModalOpen(true)}
+              className="hidden sm:inline-flex items-center gap-1 font-mono text-[11px] text-ink-soft hover:text-ink px-2.5 py-1.5 rounded-xs border border-rule bg-paper hover:bg-paper-sunk transition-colors"
+              title="Keyboard Shortcuts (?)"
+            >
+              <Keyboard className="w-3.5 h-3.5" />
+              <span>Shortcuts</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Always-Visible KPI Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-5 pt-5 border-t border-rule-subtle font-mono text-xs">
+          <div className="p-3 bg-paper border border-rule rounded-xs border-l-2 border-l-accent flex items-center justify-between">
+            <div>
+              <span className="text-ink-faint uppercase text-[10px] block">Pending Slips</span>
+              <span className="font-serif text-2xl font-bold text-accent">{pendingRequests.length}</span>
+            </div>
+            <Clock className="w-5 h-5 text-accent/60" />
+          </div>
+          <div className="p-3 bg-paper border border-rule rounded-xs border-l-2 border-l-tealStatus flex items-center justify-between">
+            <div>
+              <span className="text-ink-faint uppercase text-[10px] block">Ready for Pickup</span>
+              <span className="font-serif text-2xl font-bold text-tealStatus">{allottedRequests.length}</span>
+            </div>
+            <CheckCircle2 className="w-5 h-5 text-tealStatus/60" />
+          </div>
+          <div className="p-3 bg-paper border border-rule rounded-xs border-l-2 border-l-slateStatus flex items-center justify-between">
+            <div>
+              <span className="text-ink-faint uppercase text-[10px] block">Active Issued</span>
+              <span className="font-serif text-2xl font-bold text-slateStatus">{activeIssuedRequests.length}</span>
+            </div>
+            <BookOpen className="w-5 h-5 text-slateStatus/60" />
+          </div>
+          <div className="p-3 bg-paper border border-rule rounded-xs border-l-2 border-l-moss flex items-center justify-between">
+            <div>
+              <span className="text-ink-faint uppercase text-[10px] block">Catalogue Stock</span>
+              <span className="font-serif text-2xl font-bold text-ink">
+                {totalAvailableCopies}
+                <span className="text-xs font-mono font-normal text-ink-faint">/{totalCopiesCount}</span>
+              </span>
+            </div>
+            <FileCheck className="w-5 h-5 text-moss/60" />
           </div>
         </div>
       </div>

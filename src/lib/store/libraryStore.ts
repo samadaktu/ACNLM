@@ -3,9 +3,12 @@ import {
   Profile,
   Resource,
   BookRequest,
+  BookingWindow,
   AvailabilityAlert,
   NotesRequest,
   NotificationItem,
+  UserRole,
+  isStaffRole,
 } from '../../types';
 import {
   INITIAL_BOOKS,
@@ -27,6 +30,7 @@ interface LibraryState {
   profiles: Profile[];
   resources: Resource[];
   requests: BookRequest[];
+  bookingWindows?: BookingWindow[];
   alerts: AvailabilityAlert[];
   notesRequests: NotesRequest[];
   notifications: NotificationItem[];
@@ -104,13 +108,19 @@ class LibraryStore extends EventTarget {
     const run = async () => {
       const sb = supabase!;
       try {
-        const isAdmin = user?.role === 'admin';
+        const isAdmin = isStaffRole(user?.role);
 
         // 1. Fetch public books catalogue
         const { data: booksData, error: booksErr } = await sb
           .from('books')
           .select('*')
           .order('title', { ascending: true });
+
+        // 2. Fetch anonymized public booking windows (zero student PII)
+        const { data: windowsData } = await sb.rpc('get_public_booking_windows');
+        const nextBookingWindows: BookingWindow[] = Array.isArray(windowsData)
+          ? (windowsData as BookingWindow[])
+          : [];
 
         // 2. Fetch resources (RLS handles approved vs own pending vs admin all)
         const { data: resourcesData, error: resErr } = await sb
@@ -139,6 +149,7 @@ class LibraryStore extends EventTarget {
             resources: nextResources,
             profiles: [],
             requests: [],
+            bookingWindows: nextBookingWindows,
             alerts: [],
             notesRequests: [],
             notifications: [],
@@ -172,6 +183,7 @@ class LibraryStore extends EventTarget {
           books: nextBooks,
           resources: nextResources,
           requests: (!reqRes.error && reqRes.data ? reqRes.data : []) as BookRequest[],
+          bookingWindows: nextBookingWindows,
           alerts: (!alertRes.error && alertRes.data ? alertRes.data : []) as AvailabilityAlert[],
           notesRequests: mappedNotesRequests as NotesRequest[],
           notifications: (!notifRes.error && notifRes.data ? notifRes.data : []) as NotificationItem[],
@@ -541,12 +553,22 @@ class LibraryStore extends EventTarget {
   public submitRequest(
     bookId: string,
     profile: Profile,
-    message?: string
+    message?: string,
+    bookingFrom?: string,
+    bookingTo?: string
   ): { success: boolean; request?: BookRequest; error?: string } {
     const book = this.getBookById(bookId);
     if (!book) return { success: false, error: 'Book does not exist.' };
     if (book.status === 'unavailable') {
       return { success: false, error: 'This book is currently withdrawn / unavailable for circulation.' };
+    }
+
+    const fromDate = bookingFrom || new Date().toISOString().split('T')[0];
+    const toDate =
+      bookingTo || new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0];
+
+    if (toDate < fromDate) {
+      return { success: false, error: 'Return ("To") date cannot be earlier than the "From" date.' };
     }
 
     const activeDuplicate = this.state.requests.find(
@@ -574,6 +596,8 @@ class LibraryStore extends EventTarget {
       year_semester: profile.year_semester,
       roll_number: profile.roll_number,
       message,
+      booking_from: fromDate,
+      booking_to: toDate,
       status: 'submitted',
       submitted_at: new Date().toISOString(),
       created_at: new Date().toISOString(),
@@ -581,9 +605,21 @@ class LibraryStore extends EventTarget {
       book,
     };
 
+    const nextWindows: BookingWindow[] = [
+      ...(this.state.bookingWindows || []),
+      {
+        id: newId,
+        book_id: bookId,
+        status: 'submitted',
+        booking_from: fromDate,
+        booking_to: toDate,
+      },
+    ];
+
     this.saveState({
       ...this.state,
       requests: [newRequest, ...this.state.requests],
+      bookingWindows: nextWindows,
     });
 
     if (isConfigured && supabase) {
@@ -600,6 +636,8 @@ class LibraryStore extends EventTarget {
           year_semester: profile.year_semester,
           roll_number: profile.roll_number || null,
           message: message || null,
+          booking_from: fromDate,
+          booking_to: toDate,
           status: 'submitted',
         })
         .then(({ error }) => {
@@ -609,6 +647,31 @@ class LibraryStore extends EventTarget {
     }
 
     return { success: true, request: newRequest };
+  }
+
+  // Anonymized booking windows (never exposes student PII to other users)
+  public getBookBookingWindows(bookId: string): BookingWindow[] {
+    if (isConfigured && this.state.bookingWindows && this.state.bookingWindows.length > 0) {
+      return this.state.bookingWindows.filter(
+        (w) => w.book_id === bookId && ['submitted', 'approved_allotted', 'issued'].includes(w.status)
+      );
+    }
+
+    return this.state.requests
+      .filter(
+        (r) =>
+          r.book_id === bookId &&
+          ['submitted', 'approved_allotted', 'issued'].includes(r.status)
+      )
+      .map((r) => ({
+        id: r.id,
+        book_id: r.book_id,
+        status: r.status,
+        booking_from: r.booking_from || r.submitted_at.split('T')[0],
+        booking_to:
+          r.booking_to ||
+          new Date(new Date(r.submitted_at).getTime() + 7 * 86400000).toISOString().split('T')[0],
+      }));
   }
 
   public cancelRequest(requestId: string, studentId: string): boolean {
@@ -1292,6 +1355,64 @@ class LibraryStore extends EventTarget {
       ? this.state.profiles.map((p) => (p.id === profile.id ? profile : p))
       : [profile, ...this.state.profiles];
     this.saveState({ ...this.state, profiles: updatedProfiles });
+  }
+
+  public async updateUserRole(
+    targetUserId: string,
+    newRole: UserRole,
+    actor: Profile
+  ): Promise<{ success: boolean; error?: string }> {
+    if (actor.role !== 'super_admin') {
+      return { success: false, error: 'Only a Super Admin can assign or change user roles.' };
+    }
+    if (targetUserId === actor.id) {
+      return { success: false, error: 'You cannot change your own Super Admin role.' };
+    }
+
+    const updatedProfiles = this.state.profiles.map((p) =>
+      p.id === targetUserId ? { ...p, role: newRole, updated_at: new Date().toISOString() } : p
+    );
+    this.saveState({ ...this.state, profiles: updatedProfiles });
+
+    if (isConfigured && supabase) {
+      const { error } = await supabase.rpc('super_admin_set_user_role', {
+        p_target_user_id: targetUserId,
+        p_new_role: newRole,
+      });
+      if (error) {
+        return { success: false, error: error.message };
+      }
+      await this.syncWithSupabase(this.activeUser);
+    }
+
+    return { success: true };
+  }
+
+  public async removeUser(
+    targetUserId: string,
+    actor: Profile
+  ): Promise<{ success: boolean; error?: string }> {
+    if (actor.role !== 'super_admin') {
+      return { success: false, error: 'Only a Super Admin can remove users.' };
+    }
+    if (targetUserId === actor.id) {
+      return { success: false, error: 'You cannot remove your own active Super Admin account.' };
+    }
+
+    const updatedProfiles = this.state.profiles.filter((p) => p.id !== targetUserId);
+    this.saveState({ ...this.state, profiles: updatedProfiles });
+
+    if (isConfigured && supabase) {
+      const { error } = await supabase.rpc('super_admin_remove_user', {
+        p_target_user_id: targetUserId,
+      });
+      if (error) {
+        return { success: false, error: error.message };
+      }
+      await this.syncWithSupabase(this.activeUser);
+    }
+
+    return { success: true };
   }
 }
 

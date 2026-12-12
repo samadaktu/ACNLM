@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, Bell, BellOff, BookOpen, MapPin, CheckCircle2, Clock, Info } from 'lucide-react';
+import { ArrowLeft, Bell, BellOff, BookOpen, MapPin, CheckCircle2, Clock, Info, Calendar, Lock, ShieldCheck } from 'lucide-react';
 import { useLibraryData } from '../hooks/useLibraryData';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../components/ui/Toast';
 import { useSEO } from '../hooks/useSEO';
-import { slugify } from '../lib/utils';
+import { slugify, formatDate } from '../lib/utils';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Modal } from '../components/ui/Modal';
@@ -16,8 +16,8 @@ import { CatalogueCard } from '../components/ui/CatalogueCard';
 export const BookDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { getBook, books, store, getStudentAlerts } = useLibraryData();
-  const { user } = useAuth();
+  const { getBook, books, store, getStudentAlerts, getBookBookingWindows, getAllRequests } = useLibraryData();
+  const { user, isAdmin } = useAuth();
   const { success, error, info: toastInfo } = useToast();
 
   const book = id ? getBook(id) : undefined;
@@ -72,6 +72,27 @@ export const BookDetailPage: React.FC = () => {
 
   const [requestModalOpen, setRequestModalOpen] = useState(false);
   const [requestMessage, setRequestMessage] = useState('');
+  const [studentName, setStudentName] = useState(user?.full_name || '');
+  const [rollNumber, setRollNumber] = useState(user?.roll_number || '');
+  const [courseBranch, setCourseBranch] = useState(user?.course_branch || '');
+  const [yearSemester, setYearSemester] = useState(user?.year_semester || '');
+  const [collegeEmail, setCollegeEmail] = useState(user?.email || '');
+  const [contactMobile, setContactMobile] = useState(user?.mobile || '');
+  const [bookingFrom, setBookingFrom] = useState(() => new Date().toISOString().split('T')[0]);
+  const [bookingTo, setBookingTo] = useState(
+    () => new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0]
+  );
+
+  useEffect(() => {
+    if (user) {
+      setStudentName(user.full_name || '');
+      setRollNumber(user.roll_number || '');
+      setCourseBranch(user.course_branch || '');
+      setYearSemester(user.year_semester || '');
+      setCollegeEmail(user.email || '');
+      setContactMobile(user.mobile || '');
+    }
+  }, [user]);
 
   if (!book) {
     return (
@@ -88,6 +109,14 @@ export const BookDetailPage: React.FC = () => {
   }
 
   const isAvailable = book.available_copies > 0;
+  const bookingWindows = getBookBookingWindows(book.id);
+  const staffActiveAllocations = isAdmin
+    ? getAllRequests().filter(
+        (r) =>
+          r.book_id === book.id &&
+          ['submitted', 'approved_allotted', 'issued'].includes(r.status)
+      )
+    : [];
 
   // Check if current student has an active alert on this book
   const studentAlerts = user ? getStudentAlerts(user.id) : [];
@@ -121,8 +150,35 @@ export const BookDetailPage: React.FC = () => {
       error('Sign in required', 'Please sign in to file a request.');
       return;
     }
+    if (
+      !studentName.trim() ||
+      !rollNumber.trim() ||
+      !courseBranch.trim() ||
+      !yearSemester.trim() ||
+      !collegeEmail.trim() ||
+      !contactMobile.trim() ||
+      !bookingFrom ||
+      !bookingTo
+    ) {
+      error('Missing Required Fields', 'Please complete all required fields before submitting.');
+      return;
+    }
 
-    const res = store.submitRequest(book.id, user, requestMessage);
+    const res = store.submitRequest(
+      book.id,
+      {
+        ...user,
+        full_name: studentName.trim(),
+        roll_number: rollNumber.trim(),
+        course_branch: courseBranch.trim(),
+        year_semester: yearSemester.trim(),
+        email: collegeEmail.trim(),
+        mobile: contactMobile.trim(),
+      },
+      requestMessage,
+      bookingFrom,
+      bookingTo
+    );
     if (res.success) {
       setRequestModalOpen(false);
       setRequestMessage('');
@@ -273,9 +329,72 @@ export const BookDetailPage: React.FC = () => {
               <Info className="w-4 h-4 text-accent shrink-0 mt-0.5" />
               <div>
                 <span className="font-semibold text-ink">Circulation Policy: </span>
-                A request or availability alert is not a confirmed booking. The chief librarian reviews and physically allocates every title based on academic schedule and coursework priority.
+                A request or availability alert is not a confirmed booking. The librarian reviews and physically allocates every title based on academic schedule and coursework priority.
               </div>
             </div>
+
+            {/* Anonymized Booking Windows (Visible to all users, zero student PII) */}
+            {bookingWindows.length > 0 && (
+              <div className="p-3 bg-paper-sunk/60 border border-rule rounded-xs space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-ink-soft font-semibold flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 text-ochre" />
+                    Current Booked Dates
+                  </span>
+                  <span className="font-mono text-[10px] text-ink-faint flex items-center gap-1">
+                    <Lock className="w-3 h-3" />
+                    Borrower Private
+                  </span>
+                </div>
+                <div className="space-y-1.5">
+                  {bookingWindows.map((w) => (
+                    <div
+                      key={w.id}
+                      className="flex items-center justify-between text-xs font-mono bg-paper px-2.5 py-1.5 rounded-xs border border-rule-subtle"
+                    >
+                      <span className="text-ink font-medium">
+                        Booked: {formatDate(w.booking_from)} → {formatDate(w.booking_to)}
+                      </span>
+                      <Badge status={w.status} />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Staff-only Borrower Details (Librarian & Super Admin ONLY) */}
+            {isAdmin && staffActiveAllocations.length > 0 && (
+              <div className="p-3 bg-accent/5 border border-accent/25 rounded-xs space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-accent font-semibold flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    Staff View — Assigned Student(s)
+                  </span>
+                  <Link to="/admin" className="font-mono text-[10px] text-accent hover:underline">
+                    Manage in Admin Desk →
+                  </Link>
+                </div>
+                <div className="space-y-1.5">
+                  {staffActiveAllocations.map((req) => (
+                    <div
+                      key={req.id}
+                      className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono bg-paper px-2.5 py-1.5 rounded-xs border border-rule-subtle"
+                    >
+                      <div>
+                        <span className="font-semibold text-ink">{req.student_name}</span>
+                        {req.roll_number && (
+                          <span className="text-ink-faint ml-1.5">({req.roll_number})</span>
+                        )}
+                      </div>
+                      <span className="text-ink-soft text-[11px]">
+                        {req.booking_from ? formatDate(req.booking_from) : '—'} →{' '}
+                        {req.booking_to ? formatDate(req.booking_to) : '—'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -318,15 +437,67 @@ export const BookDetailPage: React.FC = () => {
           {user ? (
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
-                <Input label="Student Name" value={user.full_name} readOnly />
-                <Input label="Roll Number" value={user.roll_number || 'N/A'} readOnly />
+                <Input
+                  label="Student Name *"
+                  value={studentName}
+                  onChange={(e) => setStudentName(e.target.value)}
+                  required
+                />
+                <Input
+                  label="Roll Number *"
+                  placeholder="e.g. 21CS1042"
+                  value={rollNumber}
+                  onChange={(e) => setRollNumber(e.target.value)}
+                  required
+                />
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <Input label="Course / Branch" value={user.course_branch} readOnly />
-                <Input label="Year / Semester" value={user.year_semester} readOnly />
+                <Input
+                  label="Course / Branch *"
+                  value={courseBranch}
+                  onChange={(e) => setCourseBranch(e.target.value)}
+                  required
+                />
+                <Input
+                  label="Year / Semester *"
+                  value={yearSemester}
+                  onChange={(e) => setYearSemester(e.target.value)}
+                  required
+                />
               </div>
-              <Input label="College Email" value={user.email} readOnly />
-              <Input label="Contact Mobile" value={user.mobile} readOnly />
+              <Input
+                label="College Email *"
+                type="email"
+                value={collegeEmail}
+                onChange={(e) => setCollegeEmail(e.target.value)}
+                required
+              />
+              <Input
+                label="Contact Mobile *"
+                type="tel"
+                placeholder="+91 98765 43210"
+                value={contactMobile}
+                onChange={(e) => setContactMobile(e.target.value)}
+                required
+              />
+              <div className="grid grid-cols-2 gap-3">
+                <Input
+                  label="Book From Date *"
+                  type="date"
+                  value={bookingFrom}
+                  min={new Date().toISOString().split('T')[0]}
+                  onChange={(e) => setBookingFrom(e.target.value)}
+                  required
+                />
+                <Input
+                  label="Book To Date *"
+                  type="date"
+                  value={bookingTo}
+                  min={bookingFrom}
+                  onChange={(e) => setBookingTo(e.target.value)}
+                  required
+                />
+              </div>
               <Textarea
                 label="Note to Librarian (Optional)"
                 placeholder="Reason or academic context (e.g. Preparing for end-sem algorithms test)"

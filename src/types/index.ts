@@ -1,4 +1,8 @@
-export type UserRole = 'student' | 'admin';
+export type UserRole = 'student' | 'librarian' | 'super_admin';
+
+export function isStaffRole(role?: string | null): boolean {
+  return role === 'librarian' || role === 'super_admin';
+}
 
 export interface Profile {
   id: string;
@@ -54,6 +58,8 @@ export interface BookRequest {
   year_semester: string;
   roll_number?: string;
   message?: string;
+  booking_from?: string;
+  booking_to?: string;
   status: BookRequestStatus;
   rejection_reason?: string;
   admin_note?: string;
@@ -68,6 +74,14 @@ export interface BookRequest {
   updated_at: string;
   // Joined relation for UI display
   book?: Book;
+}
+
+export interface BookingWindow {
+  id: string;
+  book_id: string;
+  status: BookRequestStatus;
+  booking_from: string;
+  booking_to: string;
 }
 
 export interface AvailabilityAlert {

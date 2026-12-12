@@ -95,6 +95,27 @@ export const Badge: React.FC<BadgeProps> = ({
           dot: 'bg-rule',
           label: 'Cancelled',
         };
+      case 'super_admin':
+        return {
+          bg: 'bg-ochre-bg text-ochre border-ochre-border',
+          spine: 'bg-ochre',
+          dot: 'bg-ochre',
+          label: 'Super Admin',
+        };
+      case 'librarian':
+        return {
+          bg: 'bg-tealStatus-bg text-tealStatus border-tealStatus-border',
+          spine: 'bg-tealStatus',
+          dot: 'bg-tealStatus',
+          label: 'Librarian',
+        };
+      case 'student':
+        return {
+          bg: 'bg-paper-sunk text-ink-soft border-rule',
+          spine: 'bg-ink-faint',
+          dot: 'bg-ink-faint',
+          label: 'Student',
+        };
       default:
         return {
           bg: 'bg-paper-sunk text-ink-soft border-rule',

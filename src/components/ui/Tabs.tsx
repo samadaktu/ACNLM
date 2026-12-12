@@ -37,27 +37,39 @@ export const Tabs: React.FC<TabsProps> = ({ tabs, defaultTab, className, onTabCh
       onValueChange={handleValueChange}
       className={cn('w-full', className)}
     >
-      <TabsPrimitive.List className="flex border-b border-rule overflow-x-auto no-scrollbar gap-1 sm:gap-2 relative touch-pan-x overscroll-x-contain pb-px">
+      <TabsPrimitive.List className="flex md:flex-wrap items-center bg-paper-sunk/80 border border-rule rounded-sm p-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden gap-1.5 relative touch-pan-x overscroll-x-contain">
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
           return (
             <TabsPrimitive.Trigger
               key={tab.id}
               value={tab.id}
-              className="group relative pb-2.5 pt-1 px-3 sm:px-4 font-mono text-xs sm:text-sm font-medium text-ink-faint hover:text-ink transition-colors whitespace-nowrap data-[state=active]:text-accent data-[state=active]:font-semibold select-none focus-visible:outline-none"
-            >
-              <span className="relative z-10">{tab.label}</span>
-              {typeof tab.count === 'number' && (
-                <span className="relative z-10 ml-1.5 px-1.5 py-0.2 text-[10px] rounded-xs bg-paper-sunk text-ink-soft group-data-[state=active]:bg-accent/10 group-data-[state=active]:text-accent border border-rule/60">
-                  {tab.count}
-                </span>
+              className={cn(
+                'group relative py-2 px-3 sm:px-3.5 rounded-xs font-mono text-xs sm:text-[13px] font-medium transition-all whitespace-nowrap select-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent flex items-center gap-2',
+                isActive
+                  ? 'text-accent font-semibold'
+                  : 'text-ink-soft hover:text-ink hover:bg-paper/70'
               )}
+            >
               {isActive && (
                 <motion.div
-                  layoutId="active-tab-indicator"
-                  className="absolute bottom-[-1px] left-0 right-0 h-[2px] bg-accent z-20"
-                  transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+                  layoutId="active-tab-pill"
+                  className="absolute inset-0 bg-paper-raised border border-rule rounded-xs shadow-paper z-0"
+                  transition={{ type: 'spring', stiffness: 450, damping: 32 }}
                 />
+              )}
+              <span className="relative z-10">{tab.label}</span>
+              {typeof tab.count === 'number' && (
+                <span
+                  className={cn(
+                    'relative z-10 px-1.5 py-0.5 text-[10px] leading-none rounded-xs font-semibold transition-colors',
+                    isActive
+                      ? 'bg-accent text-paper'
+                      : 'bg-paper text-ink-soft border border-rule'
+                  )}
+                >
+                  {tab.count}
+                </span>
               )}
             </TabsPrimitive.Trigger>
           );
