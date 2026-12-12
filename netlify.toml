@@ -1,0 +1,12 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  # These are public client-side display/config values bundled into Vite, not private secrets.
+  SECRETS_SCAN_OMIT_KEYS = "VITE_LIBRARY_NAME,VITE_LIBRARY_PHONE,VITE_COLLEGE_NAME,VITE_LIBRARY_EMAIL,VITE_LIBRARY_HOURS,VITE_LIBRARY_LOCATION,VITE_ALLOWED_EMAIL_DOMAINS,NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,VITE_SUPABASE_URL,VITE_SUPABASE_ANON_KEY"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
